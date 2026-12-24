@@ -1,6 +1,6 @@
 # BondFX
 
-[![CI](https://github.com/Laimon99/tool-bond/actions/workflows/ci.yml/badge.svg)](https://github.com/Laimon99/tool-bond/actions/workflows/ci.yml)
+[![CI](https://github.com/Laimon99/bondfx/actions/workflows/ci.yml/badge.svg)](https://github.com/Laimon99/bondfx/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-167D78.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-17233C.svg)](https://www.python.org/)
 
@@ -42,14 +42,17 @@ Open the **[hosted public demo](https://bondfx-demo.trail-seahorse.workers.dev/)
 and select **Run the example**. The app starts with a complete synthetic
 scenario, so no files or configuration are required.
 
-The [API documentation](https://bondfx-api-laimon99.onrender.com/docs) is also
-public. The FastAPI service runs on a free Render instance and can take up to
-about a minute to wake after a period without traffic. Uploaded workbooks are
-processed in memory and are not persisted by the public deployment.
+The first calculation loads Python in your browser. The demo runs on your
+device, including Excel processing. It keeps no run history. The separate
+[FastAPI service](https://bondfx-api-laimon99.onrender.com/docs) remains
+available for HTTP clients and may need time to wake after inactivity.
 
 ### Try the Excel flow
 
-Download or select these three committed synthetic files together:
+Select **Excel import** and **Use example workbooks** to run all three files.
+To try the file picker, download these synthetic files and select them together.
+The browser demo accepts up to three workbooks of 5 MB each, with a combined
+limit of 48 MB after decompression.
 
 - [Curve_swap.xlsx](examples/demo-data/Curve_swap.xlsx)
 - [bond_storico.xlsx](examples/demo-data/bond_storico.xlsx)
@@ -85,17 +88,9 @@ The same example is asserted independently in the Python test suite. See
 ## Architecture
 
 ~~~text
-Next.js UI
-    │  Cloudflare static assets
-    ▼
-FastAPI validation and orchestration (Render Free)
-    │
-    ├── Excel normalization
-    ├── JSON Schema contracts
-    └── persistence adapter (memory by default)
-            │
-            ▼
-Python quantitative engine
+Cloudflare static assets → Next.js UI → Pyodide in a Web Worker ─┐
+                                                              ├→ Python services → Quant engine
+HTTP clients → FastAPI on Render ──────────────────────────────┘
 ~~~
 
 The same request contract is used by manual input and Excel import. See
@@ -122,11 +117,14 @@ before interpreting results.
 
 ## Run locally
 
+To reproduce the hosted demo, follow the [browser build and parity checks](deploy/browser/README.md).
+The [Cloudflare guide](deploy/cloudflare/README.md) covers the release package.
+
 For an immediate local start, use Docker:
 
 ~~~powershell
-git clone https://github.com/Laimon99/tool-bond.git
-cd tool-bond
+git clone https://github.com/Laimon99/bondfx.git
+cd bondfx
 docker compose up --build
 ~~~
 
@@ -189,6 +187,9 @@ apps/
   web/             Next.js public demo
   desktop/         optional Electron wrapper
 contracts/         versioned request/response JSON Schemas
+deploy/
+  browser/         Pyodide packaging and comparison tests
+  cloudflare/      static hosting configuration
 examples/          synthetic demo and validation workbooks
 services/
   quant-engine/    framework-independent valuation core

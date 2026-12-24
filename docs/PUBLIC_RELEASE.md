@@ -20,8 +20,8 @@ Use these values when the local baseline has been committed and pushed.
 3. Enable Dependabot alerts, security updates and secret scanning where the
    account plan supports them.
 4. Protect `main`: require the CI workflow and block force pushes.
-5. Keep GitHub Pages disabled; the supported public frontend is the Cloudflare
-   static deployment backed by the Render API.
+5. Keep GitHub Pages disabled. Cloudflare hosts the static demo, which runs
+   Python in the browser. Render hosts the independent FastAPI service.
 
 ## First public release
 

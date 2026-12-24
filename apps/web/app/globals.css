@@ -177,3 +177,9 @@ footer a { text-align: right; font-weight: 700; color: var(--forest); }
 }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+
+.local-progress { position: fixed; z-index: 20; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; width: max-content; max-width: calc(100% - 32px); padding: 14px 18px; border-radius: 14px; background: var(--forest-dark); color: white; font-size: .9rem; box-shadow: var(--shadow); }
+.local-progress button { background: transparent; padding: 6px 10px; color: var(--mint); border: 1px solid #78ab97; border-radius: 7px; cursor: pointer; }
+.error-box { overflow-wrap: anywhere; }
+.scenario { border: 0; margin: 0; padding: 0; min-width: 0; }
+.scenario:disabled input, .scenario:disabled textarea, .scenario:disabled select { opacity: .7; }

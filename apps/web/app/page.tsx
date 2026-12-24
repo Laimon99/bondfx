@@ -1,11 +1,12 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { inBrowser, useBrowserEngine } from "./useBrowserEngine";
 
 const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const API_BASE_URL = configuredApiBaseUrl === "same-origin" ? "" : configuredApiBaseUrl;
 const API_DISPLAY_URL = API_BASE_URL || "same origin";
-const IS_PUBLIC_DEMO = process.env.NEXT_PUBLIC_PUBLIC_DEMO === "true";
+const IS_PUBLIC_DEMO = inBrowser || process.env.NEXT_PUBLIC_PUBLIC_DEMO === "true";
 
 type JsonObject = Record<string, unknown>;
 type JsonValue = JsonObject | null;
@@ -102,6 +103,18 @@ async function postJson(url: string, payload: JsonValue) {
   });
   const json = await response.json();
   return { status: response.status, json };
+}
+
+async function postExcel(files: File[], budget: string, rate: string) {
+  const data = new FormData();
+  files.forEach(file => data.append("files", file));
+  data.append("usd_budget", budget);
+  data.append("usd_flat_rate", rate);
+  data.append("include_breakdown", "true");
+  data.append("persist_run", "false");
+  data.append("rounding_decimals", "6");
+  const response = await fetch(`${API_BASE_URL}/import/excel`, { method: "POST", body: data });
+  return { status: response.status, json: await response.json() };
 }
 
 function asRecord(value: unknown): JsonObject | null {
@@ -350,6 +363,26 @@ export default function HomePage() {
   const result = useMemo(() => extractResultSummary(lastResponse), [lastResponse]);
   const importSummary = useMemo(() => extractImportSummary(normalizedPayload), [normalizedPayload]);
   const canUpload = uploadFiles.length > 0;
+  const engine = useBrowserEngine();
+  const busyLabel = engine.phase === "loading" ? "Loading Python…" : "Calculating…";
+
+  function value(payload: JsonValue) {
+    return inBrowser
+      ? engine.run({ type: "value", payload })
+      : postJson(`${API_BASE_URL}/run-valuation`, payload);
+  }
+
+  function reportFailure(error: unknown) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    setErrorText(inBrowser
+      ? (error instanceof Error ? error.message : "The local engine could not complete the run.")
+      : `Could not reach the API at ${API_DISPLAY_URL}.`);
+    window.requestAnimationFrame(() => document.querySelector("[role=alert]")?.scrollIntoView({ block: "center" }));
+  }
+
+  function showResults() {
+    window.requestAnimationFrame(() => document.getElementById("results")?.scrollIntoView());
+  }
 
   function updateManual<K extends keyof ManualFormState>(field: K, value: ManualFormState[K]) {
     setManualForm((previous) => ({ ...previous, [field]: value }));
@@ -364,6 +397,7 @@ export default function HomePage() {
   }
 
   function switchTab(tab: ActiveTab) {
+    if (tab !== activeTab) setUploadFiles([]);
     setActiveTab(tab);
     resetOutput();
   }
@@ -377,12 +411,12 @@ export default function HomePage() {
     }
     setIsLoading(true);
     try {
-      const { status, json } = await postJson(`${API_BASE_URL}/run-valuation`, built.payload);
-      if (status >= 400) setErrorText(`The API rejected the valuation (${status}).`);
+      const { status, json } = await value(built.payload);
+      if (status >= 400) setErrorText("The valuation failed. Check the input details below.");
       setLastResponse(json);
-      window.setTimeout(() => document.querySelector("#results")?.scrollIntoView({ behavior: "smooth" }), 50);
+      showResults();
     } catch (error) {
-      setErrorText(`Could not reach the API at ${API_DISPLAY_URL}. ${String(error)}`);
+      reportFailure(error);
     } finally {
       setIsLoading(false);
     }
@@ -394,26 +428,29 @@ export default function HomePage() {
   }
 
   async function runExample() {
+    setUploadFiles([]);
     setActiveTab("manual");
     setManualForm(DEMO_DEFAULTS);
     await runManual(DEMO_DEFAULTS);
   }
 
-  async function handleUploadSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function runExcel(files: File[] | null) {
     resetOutput();
+    if (inBrowser && files) {
+      const errors = [];
+      if (files.length > 3) errors.push("Select at most three workbooks.");
+      if (files.some(file => !/\.xls[xm]$/i.test(file.name))) errors.push("Use .xlsx or .xlsm workbooks.");
+      if (files.some(file => file.size > 5_000_000)) errors.push("Each workbook must be 5 MB or smaller.");
+      if (errors.length) {
+        setValidationErrors(errors);
+        return;
+      }
+    }
     setIsLoading(true);
     try {
-      const formData = new FormData();
-      uploadFiles.forEach((file) => formData.append("files", file));
-      formData.append("usd_budget", uploadBudget);
-      formData.append("usd_flat_rate", usdFlatRate);
-      formData.append("include_breakdown", "true");
-      formData.append("persist_run", "false");
-      formData.append("rounding_decimals", "6");
-
-      const response = await fetch(`${API_BASE_URL}/import/excel`, { method: "POST", body: formData });
-      const importJson = await response.json();
+      const { status, json: importJson } = inBrowser
+        ? await engine.run({ type: "excel", payload: { files, budget: Number(uploadBudget), rate: Number(usdFlatRate) } })
+        : await postExcel(files ?? [], uploadBudget, usdFlatRate);
       const normalized = asRecord(importJson.normalized_request);
       setNormalizedPayload(normalized);
       setImportWarnings(
@@ -422,20 +459,21 @@ export default function HomePage() {
           : [],
       );
 
-      if (response.status >= 400 || importJson.status !== "success" || !normalized) {
-        setErrorText(`The workbooks could not be normalized (${response.status}).`);
+      if (status >= 400 || importJson.status !== "success" || !normalized) {
+        setErrorText("The workbooks could not be normalized.");
+        setValidationErrors(extractErrors(importJson.errors).map(item => item.message));
         setLastResponse(importJson);
         return;
       }
 
       if (autoRunAfterImport) {
-        const valuation = await postJson(`${API_BASE_URL}/run-valuation`, normalized);
-        if (valuation.status >= 400) setErrorText(`The normalized valuation failed (${valuation.status}).`);
+        const valuation = await value(normalized);
+        if (valuation.status >= 400) setErrorText("The normalized valuation failed.");
         setLastResponse(valuation.json);
       }
-      window.setTimeout(() => document.querySelector("#results")?.scrollIntoView({ behavior: "smooth" }), 50);
+      showResults();
     } catch (error) {
-      setErrorText(`Could not complete the Excel flow. ${String(error)}`);
+      reportFailure(error);
     } finally {
       setIsLoading(false);
     }
@@ -449,6 +487,12 @@ export default function HomePage() {
 
   return (
     <main>
+      {inBrowser && isLoading && (
+        <div className="local-progress">
+          <span role="status">{engine.phase === "loading" ? "Preparing Python for the first run…" : "Processing on this device…"}</span>
+          <button type="button" onClick={engine.cancel}>Cancel</button>
+        </div>
+      )}
       <header className="site-header">
         <a className="brand" href="#top" aria-label="BondFX home">
           <img src="/images/bondfx-logo.png" alt="" />
@@ -457,7 +501,7 @@ export default function HomePage() {
         <nav aria-label="Project links">
           <a href="#workspace">Demo</a>
           <a href="#method">Method</a>
-          <a href="https://github.com/Laimon99/tool-bond" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a href="https://github.com/Laimon99/bondfx" target="_blank" rel="noreferrer">GitHub ↗</a>
         </nav>
       </header>
 
@@ -467,10 +511,10 @@ export default function HomePage() {
           <h1>From TRY bond cash flows to an auditable USD valuation.</h1>
           <p className="lede">Explore how a bond purchase, a USDTRY forward curve and USD discount factors combine into one transparent NPV.</p>
           <div className="hero-actions">
-            <button className="button primary" type="button" onClick={runExample} disabled={isLoading}>{isLoading ? "Calculating…" : "Run the example"}</button>
+            <button className="button primary" type="button" onClick={runExample} disabled={isLoading}>{isLoading ? busyLabel : "Run the example"}</button>
             <a className="button secondary" href="#method">See the method</a>
           </div>
-          <p className="microcopy">Synthetic inputs · No sign-up · {IS_PUBLIC_DEMO ? "Results are not persisted" : "Results are not persisted by default"}</p>
+          <p className="microcopy">{inBrowser ? "Synthetic inputs · Runs in your browser · No uploads" : IS_PUBLIC_DEMO ? "Synthetic inputs · No sign-up · Results are not persisted" : "Synthetic inputs · No sign-up · Results are not persisted by default"}</p>
         </div>
         <aside className="hero-card" aria-label="Valuation workflow summary">
           <p className="card-kicker">One contract, two input paths</p>
@@ -488,76 +532,86 @@ export default function HomePage() {
         <div><span>3</span><h2>Discount to USD</h2><p>Apply USD discount factors and compare present value with the initial budget.</p></div>
       </section>
 
-      <section className="workspace" id="workspace">
-        <div className="section-heading"><div><p className="eyebrow">Interactive demo</p><h2>Build a valuation</h2></div><span className="api-status">API: {API_DISPLAY_URL}</span></div>
+      <section className="workspace" id="workspace" aria-busy={isLoading}>
+        <div className="section-heading"><div><p className="eyebrow">Interactive demo</p><h2>Build a valuation</h2></div><span className="api-status">{inBrowser ? (engine.phase === "ready" ? "Python ready · On device" : "In-browser Python") : `API: ${API_DISPLAY_URL}`}</span></div>
 
         <div className="tabs" role="tablist" aria-label="Input method">
-          <button role="tab" aria-selected={activeTab === "manual"} className={activeTab === "manual" ? "active" : ""} onClick={() => switchTab("manual")} type="button">Guided inputs</button>
-          <button role="tab" aria-selected={activeTab === "upload"} className={activeTab === "upload" ? "active" : ""} onClick={() => switchTab("upload")} type="button">Excel import</button>
+          <button disabled={isLoading} role="tab" aria-selected={activeTab === "manual"} className={activeTab === "manual" ? "active" : ""} onClick={() => switchTab("manual")} type="button">Guided inputs</button>
+          <button disabled={isLoading} role="tab" aria-selected={activeTab === "upload"} className={activeTab === "upload" ? "active" : ""} onClick={() => switchTab("upload")} type="button">Excel import</button>
         </div>
 
-        {activeTab === "manual" ? (
-          <form onSubmit={handleManualSubmit} className="form-panel">
-            <div className="form-intro"><h3>Core scenario</h3><p>The demo is pre-filled with synthetic values. Change any field or run it as-is.{IS_PUBLIC_DEMO ? " The free API may need up to about a minute to wake after inactivity." : ""}</p></div>
-            <div className="input-grid four">
-              <InputField label="USD budget"><input type="number" min="0.01" step="any" value={manualForm.usdBudget} onChange={(e) => updateManual("usdBudget", e.target.value)} /></InputField>
-              <InputField label="Spot USDTRY" hint="TRY per USD"><input type="number" min="0.01" step="any" value={manualForm.spotUsdTry} onChange={(e) => updateManual("spotUsdTry", e.target.value)} /></InputField>
-              <InputField label="Settlement date"><input type="date" value={manualForm.settlementDate} onChange={(e) => updateManual("settlementDate", e.target.value)} /></InputField>
-              <InputField label="Price input"><div className="joined-input"><select value={manualForm.priceType} onChange={(e) => updateManual("priceType", e.target.value as PriceInputType)}><option value="clean_price">Clean price</option><option value="ytm">Yield</option></select><input aria-label="Price value" type="number" min="0" step="any" value={manualForm.priceValue} onChange={(e) => updateManual("priceValue", e.target.value)} /></div></InputField>
-            </div>
-
-            <details className="advanced">
-              <summary><span>Advanced model inputs</span><small>Bond schedule, curves and execution assumptions</small></summary>
-              <div className="advanced-body">
-                <h4>Bond definition</h4>
-                <div className="input-grid four">
-                  <InputField label="Annual coupon" hint="Decimal, e.g. 0.275"><input type="number" min="0" step="any" value={manualForm.couponRateAnnual} onChange={(e) => updateManual("couponRateAnnual", e.target.value)} /></InputField>
-                  <InputField label="Coupons per year"><select value={manualForm.couponFrequency} onChange={(e) => updateManual("couponFrequency", e.target.value)}><option value="1">Annual</option><option value="2">Semi-annual</option><option value="4">Quarterly</option></select></InputField>
-                  <InputField label="Face value per unit"><input type="number" min="0.01" step="any" value={manualForm.faceValuePerUnit} onChange={(e) => updateManual("faceValuePerUnit", e.target.value)} /></InputField>
-                  <InputField label="Day count"><input value="ACT/365F" disabled /></InputField>
-                  <InputField label="Issue date"><input type="date" value={manualForm.issueDate} onChange={(e) => updateManual("issueDate", e.target.value)} /></InputField>
-                  <InputField label="Maturity date"><input type="date" value={manualForm.maturityDate} onChange={(e) => updateManual("maturityDate", e.target.value)} /></InputField>
-                </div>
-                <InputField label="Coupon dates" hint="One ISO date per line"><textarea rows={5} value={manualForm.scheduleDatesText} onChange={(e) => updateManual("scheduleDatesText", e.target.value)} /></InputField>
-                <div className="curve-grid">
-                  <InputField label="USD discount factors" hint="YYYY-MM-DD,df"><textarea rows={5} value={manualForm.dfPointsText} onChange={(e) => updateManual("dfPointsText", e.target.value)} /></InputField>
-                  <InputField label="USDTRY forward pillars" hint="YYYY-MM-DD,bid,ask"><textarea rows={5} value={manualForm.fxPillarsText} onChange={(e) => updateManual("fxPillarsText", e.target.value)} /></InputField>
-                </div>
-                <h4>Execution and output</h4>
-                <div className="input-grid four">
-                  <InputField label="FX interpolation"><select value={manualForm.fxInterpolation} onChange={(e) => updateManual("fxInterpolation", e.target.value as InterpolationMode)}><option value="linear">Linear</option><option value="loglinear">Log-linear</option></select></InputField>
-                  <InputField label="FX rate side"><select value={manualForm.fxRateSide} onChange={(e) => updateManual("fxRateSide", e.target.value as FxRateSide)}><option value="ask">Ask</option><option value="mid">Mid</option><option value="bid">Bid</option></select></InputField>
-                  <InputField label="Rounding decimals"><input type="number" min="0" max="8" step="1" value={manualForm.roundingDecimals} onChange={(e) => updateManual("roundingDecimals", e.target.value)} /></InputField>
-                  <InputField label="Request ID"><input type="text" value={manualForm.requestId} onChange={(e) => updateManual("requestId", e.target.value)} /></InputField>
-                </div>
-                <div className="check-row">
-                  <label><input type="checkbox" checked={manualForm.includeBreakdown} onChange={(e) => updateManual("includeBreakdown", e.target.checked)} /> Include cash-flow breakdown</label>
-                  <label><input type="checkbox" checked={manualForm.persistRun} disabled={IS_PUBLIC_DEMO} onChange={(e) => updateManual("persistRun", e.target.checked)} /> {IS_PUBLIC_DEMO ? "Persistence disabled in public demo" : "Persist this run locally"}</label>
-                </div>
+        <fieldset className="scenario" disabled={isLoading}>
+          {activeTab === "manual" ? (
+            <form onSubmit={handleManualSubmit} className="form-panel">
+              <div className="form-intro"><h3>Core scenario</h3><p>The demo is pre-filled with synthetic values. Change any field or run it as-is.{inBrowser ? " Python loads on the first run and stays ready in this tab." : IS_PUBLIC_DEMO ? " The free API may need up to about a minute to wake after inactivity." : ""}</p></div>
+              <div className="input-grid four">
+                <InputField label="USD budget"><input type="number" min="0.01" step="any" value={manualForm.usdBudget} onChange={(e) => updateManual("usdBudget", e.target.value)} /></InputField>
+                <InputField label="Spot USDTRY" hint="TRY per USD"><input type="number" min="0.01" step="any" value={manualForm.spotUsdTry} onChange={(e) => updateManual("spotUsdTry", e.target.value)} /></InputField>
+                <InputField label="Settlement date"><input type="date" value={manualForm.settlementDate} onChange={(e) => updateManual("settlementDate", e.target.value)} /></InputField>
+                <InputField label="Price input"><div className="joined-input"><select value={manualForm.priceType} onChange={(e) => updateManual("priceType", e.target.value as PriceInputType)}><option value="clean_price">Clean price</option><option value="ytm">Yield</option></select><input aria-label="Price value" type="number" min="0" step="any" value={manualForm.priceValue} onChange={(e) => updateManual("priceValue", e.target.value)} /></div></InputField>
               </div>
-            </details>
 
-            <button className="button primary submit" type="submit" disabled={isLoading}>{isLoading ? "Calculating…" : "Run valuation"}</button>
-          </form>
-        ) : (
-          <form onSubmit={handleUploadSubmit} className="form-panel upload-panel">
-            <div className="form-intro"><h3>Reproduce the Excel workflow</h3><p>Download the three synthetic workbooks, then select them together. No client or live market data is included.</p></div>
-            <div className="downloads">
-              <a href="/demo-data/Curve_swap.xlsx" download><span>FX curve</span><strong>Curve_swap.xlsx</strong></a>
-              <a href="/demo-data/bond_storico.xlsx" download><span>Bond history</span><strong>bond_storico.xlsx</strong></a>
-              <a href="/demo-data/Bond_tURCO.xlsx" download><span>Yield input</span><strong>Bond_tURCO.xlsx</strong></a>
-            </div>
-            <InputField label="Select the three workbooks" hint="Accepted formats: .xlsx and .xlsm; up to 10 MB each"><input type="file" accept=".xlsx,.xlsm" multiple onChange={(e) => setUploadFiles(Array.from(e.target.files || []))} /></InputField>
-            <div className="input-grid two">
-              <InputField label="USD budget"><input type="number" min="0.01" step="any" value={uploadBudget} onChange={(e) => setUploadBudget(e.target.value)} /></InputField>
-              <InputField label="Flat USD rate" hint="Used to synthesize discount factors"><input type="number" min="0" step="any" value={usdFlatRate} onChange={(e) => setUsdFlatRate(e.target.value)} /></InputField>
-            </div>
-            <label className="single-check"><input type="checkbox" checked={autoRunAfterImport} onChange={(e) => setAutoRunAfterImport(e.target.checked)} /> Run valuation immediately after normalization</label>
-            <button className="button primary submit" type="submit" disabled={isLoading || !canUpload}>{isLoading ? "Processing…" : "Normalize and value"}</button>
-          </form>
-        )}
+              <details className="advanced">
+                <summary><span>Advanced model inputs</span><small>Bond schedule, curves and execution assumptions</small></summary>
+                <div className="advanced-body">
+                  <h4>Bond definition</h4>
+                  <div className="input-grid four">
+                    <InputField label="Annual coupon" hint="Decimal, e.g. 0.275"><input type="number" min="0" step="any" value={manualForm.couponRateAnnual} onChange={(e) => updateManual("couponRateAnnual", e.target.value)} /></InputField>
+                    <InputField label="Coupons per year"><select value={manualForm.couponFrequency} onChange={(e) => updateManual("couponFrequency", e.target.value)}><option value="1">Annual</option><option value="2">Semi-annual</option><option value="4">Quarterly</option></select></InputField>
+                    <InputField label="Face value per unit"><input type="number" min="0.01" step="any" value={manualForm.faceValuePerUnit} onChange={(e) => updateManual("faceValuePerUnit", e.target.value)} /></InputField>
+                    <InputField label="Day count"><input value="ACT/365F" disabled /></InputField>
+                    <InputField label="Issue date"><input type="date" value={manualForm.issueDate} onChange={(e) => updateManual("issueDate", e.target.value)} /></InputField>
+                    <InputField label="Maturity date"><input type="date" value={manualForm.maturityDate} onChange={(e) => updateManual("maturityDate", e.target.value)} /></InputField>
+                  </div>
+                  <InputField label="Coupon dates" hint="One ISO date per line"><textarea rows={5} value={manualForm.scheduleDatesText} onChange={(e) => updateManual("scheduleDatesText", e.target.value)} /></InputField>
+                  <div className="curve-grid">
+                    <InputField label="USD discount factors" hint="YYYY-MM-DD,df"><textarea rows={5} value={manualForm.dfPointsText} onChange={(e) => updateManual("dfPointsText", e.target.value)} /></InputField>
+                    <InputField label="USDTRY forward pillars" hint="YYYY-MM-DD,bid,ask"><textarea rows={5} value={manualForm.fxPillarsText} onChange={(e) => updateManual("fxPillarsText", e.target.value)} /></InputField>
+                  </div>
+                  <h4>Execution and output</h4>
+                  <div className="input-grid four">
+                    <InputField label="FX interpolation"><select value={manualForm.fxInterpolation} onChange={(e) => updateManual("fxInterpolation", e.target.value as InterpolationMode)}><option value="linear">Linear</option><option value="loglinear">Log-linear</option></select></InputField>
+                    <InputField label="FX rate side"><select value={manualForm.fxRateSide} onChange={(e) => updateManual("fxRateSide", e.target.value as FxRateSide)}><option value="ask">Ask</option><option value="mid">Mid</option><option value="bid">Bid</option></select></InputField>
+                    <InputField label="Rounding decimals"><input type="number" min="0" max="8" step="1" value={manualForm.roundingDecimals} onChange={(e) => updateManual("roundingDecimals", e.target.value)} /></InputField>
+                    <InputField label="Request ID"><input type="text" value={manualForm.requestId} onChange={(e) => updateManual("requestId", e.target.value)} /></InputField>
+                  </div>
+                  <div className="check-row">
+                    <label><input type="checkbox" checked={manualForm.includeBreakdown} onChange={(e) => updateManual("includeBreakdown", e.target.checked)} /> Include cash-flow breakdown</label>
+                    <label><input type="checkbox" checked={manualForm.persistRun} disabled={IS_PUBLIC_DEMO} onChange={(e) => updateManual("persistRun", e.target.checked)} /> {IS_PUBLIC_DEMO ? "Persistence disabled in public demo" : "Persist this run locally"}</label>
+                  </div>
+                </div>
+              </details>
 
-        {(errorText || validationErrors.length > 0) && <div className="callout error-box" role="alert"><strong>Check the input</strong>{errorText && <p>{errorText}</p>}{validationErrors.length > 0 && <ul>{validationErrors.map((item) => <li key={item}>{item}</li>)}</ul>}</div>}
+              <button className="button primary submit" type="submit" disabled={isLoading}>{isLoading ? busyLabel : "Run valuation"}</button>
+            </form>
+          ) : (
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              void runExcel(uploadFiles);
+            }} className="form-panel upload-panel">
+              <div className="form-intro"><h3>Reproduce the Excel workflow</h3><p>{inBrowser ? "Try the synthetic files directly or select your own copies. Workbooks stay on this device." : "Download the three synthetic workbooks, then select them together. No client or live market data is included."}</p></div>
+              {inBrowser && (
+                <button className="button secondary" type="button" disabled={isLoading} onClick={(event) => {
+                  if (event.currentTarget.form?.reportValidity()) void runExcel(null);
+                }}>Use example workbooks</button>
+              )}
+              <div className="downloads">
+                <a href="/demo-data/Curve_swap.xlsx" download><span>FX curve</span><strong>Curve_swap.xlsx</strong></a>
+                <a href="/demo-data/bond_storico.xlsx" download><span>Bond history</span><strong>bond_storico.xlsx</strong></a>
+                <a href="/demo-data/Bond_tURCO.xlsx" download><span>Yield input</span><strong>Bond_tURCO.xlsx</strong></a>
+              </div>
+              <InputField label="Select the three workbooks" hint={IS_PUBLIC_DEMO ? ".xlsx or .xlsm · Up to 3 files · 5 MB each" : ".xlsx or .xlsm · Up to 10 MB each"}><input type="file" accept=".xlsx,.xlsm" multiple onChange={(e) => setUploadFiles(Array.from(e.target.files || []))} /></InputField>
+              <div className="input-grid two">
+                <InputField label="USD budget"><input required type="number" min="0.01" step="any" value={uploadBudget} onChange={(e) => setUploadBudget(e.target.value)} /></InputField>
+                <InputField label="Flat USD rate" hint="Used to synthesize discount factors"><input required type="number" min="0" step="any" value={usdFlatRate} onChange={(e) => setUsdFlatRate(e.target.value)} /></InputField>
+              </div>
+              <label className="single-check"><input type="checkbox" checked={autoRunAfterImport} onChange={(e) => setAutoRunAfterImport(e.target.checked)} /> Run valuation immediately after normalization</label>
+              <button className="button primary submit" type="submit" disabled={isLoading || !canUpload}>{isLoading ? busyLabel : autoRunAfterImport ? "Normalize and value" : "Normalize workbooks"}</button>
+            </form>
+          )}
+        </fieldset>
+
+        {(errorText || validationErrors.length > 0) && <div className="callout error-box" role="alert"><strong>{engine.phase === "failed" ? "Try again" : "Check the input"}</strong>{errorText && <p>{errorText}</p>}{validationErrors.length > 0 && <ul>{validationErrors.map((item) => <li key={item}>{item}</li>)}</ul>}</div>}
       </section>
 
       <section className="results" id="results" aria-live="polite">
@@ -582,18 +636,23 @@ export default function HomePage() {
             )}
             {importSummary && <div className="import-summary"><strong>Normalized Excel input</strong><span>Settlement {importSummary.settlementDate}</span><span>Budget {formatNumber(importSummary.usdBudget)} USD</span><span>Spot {formatNumber(importSummary.spotUsdTry, 4)}</span><span>{importSummary.fxPillarsCount} FX pillars</span><span>{importSummary.dfPointsCount} discount points</span><span>{importSummary.priceType}: {formatNumber(importSummary.priceValue, 6)}</span></div>}
             {[...importWarnings, ...(result?.warnings || [])].length > 0 && <div className="callout warning"><strong>Model notices</strong><ul>{[...new Set([...importWarnings, ...(result?.warnings || [])])].map((item) => <li key={item}>{item}</li>)}</ul></div>}
-            {result && result.errors.length > 0 && <div className="callout error-box"><strong>API errors</strong><ul>{result.errors.map((item, index) => <li key={`${item.code}-${index}`}>{item.code}: {item.message}{item.field ? ` [${item.field}]` : ""}</li>)}</ul></div>}
+            {result && result.errors.length > 0 && <div className="callout error-box"><strong>Validation errors</strong><ul>{result.errors.map((item, index) => <li key={`${item.code}-${index}`}>{item.code}: {item.message}{item.field ? ` [${item.field}]` : ""}</li>)}</ul></div>}
           </>
         )}
 
         <details className="technical" open={showTechnicalDetails} onToggle={(e) => setShowTechnicalDetails(e.currentTarget.open)}>
-          <summary>Technical JSON and endpoint</summary><p>API endpoint: {API_DISPLAY_URL}</p>
+          <summary>{inBrowser ? "Technical JSON and runtime" : "Technical JSON and endpoint"}</summary>
+          <p>{inBrowser ? "Python via Pyodide · Local Web Worker · No run history" : `API endpoint: ${API_DISPLAY_URL}`}</p>
           <h3>Normalized request</h3><pre>{normalizedPayload ? JSON.stringify(normalizedPayload, null, 2) : "Available after an Excel import."}</pre>
           <h3>Latest response</h3><pre>{lastResponse ? JSON.stringify(lastResponse, null, 2) : "Available after a run."}</pre>
         </details>
       </section>
 
-      <footer><div><img src="/images/bondfx-logo.png" alt="" /><strong>BondFX</strong></div><p>Transparent finance engineering, built as a public educational proof of concept.</p><a href="https://github.com/Laimon99/tool-bond" target="_blank" rel="noreferrer">View source on GitHub ↗</a></footer>
+      <footer>
+        <div><img src="/images/bondfx-logo.png" alt="" /><strong>BondFX</strong></div>
+        <p>Educational proof of concept.{inBrowser && <> · <a href="/notices.txt" target="_blank" rel="noreferrer">Software licenses</a></>}</p>
+        <a href="https://github.com/Laimon99/bondfx" target="_blank" rel="noreferrer">View source on GitHub ↗</a>
+      </footer>
     </main>
   );
 }

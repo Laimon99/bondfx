@@ -89,10 +89,19 @@ jobs:
           cache: npm
           cache-dependency-path: |
             apps/web/package-lock.json
+            deploy/browser/package-lock.json
             deploy/cloudflare/package-lock.json
       - working-directory: apps/web
         run: npm ci
+      - working-directory: deploy/browser
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
       - run: python scripts/prepare_cloudflare.py
+      - name: Compare browser results with FastAPI
+        run: |
+          python -m pip install -r apps/api/requirements.txt
+          python deploy/browser/check.py
       - working-directory: deploy/cloudflare
         run: npm ci
       - name: Audit Cloudflare dependencies
