@@ -9,7 +9,7 @@ Manual form ───────────────┐
                            ├─> RunValuationRequest JSON Schema
 Synthetic Excel workbooks ─┘             │
                                          ▼
-                              FastAPI orchestration
+                              Python orchestration
                                          │
                           client adapter │ persistence adapter
                                          ▼
@@ -34,6 +34,12 @@ The Next.js app is a static export. It provides:
 - synthetic Excel downloads and upload;
 - interpretation, warnings, assumptions and technical JSON.
 
+The public demo downloads its runtime from Cloudflare on first use and runs
+the Python services in a browser Web Worker. Guided inputs and Excel files
+stay on the device. Both paths use the same schema validators and orchestration
+functions as the API. The browser has no automatic fallback to a remote service.
+See [deployment](../deploy/cloudflare/README.md) for the two build options.
+
 ### API
 
 FastAPI owns transport concerns, upload limits, schema validation,
@@ -52,7 +58,7 @@ Additional properties are rejected so contract drift is visible.
 
 ### Persistence
 
-Memory is the public-demo default. Local-file persistence remains available for
+The public browser demo disables persistence. Local-file storage remains available for
 development and the optional desktop wrapper. The app never requires a
 database.
 

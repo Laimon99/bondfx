@@ -24,9 +24,14 @@ reading expected values from the engine.
 
 ## 2. Public end-to-end fixture
 
-test_e2e_demo_data.py uploads the three committed synthetic workbooks, validates
-the normalized request, runs the valuation and validates the response contract.
-This proves a fresh clone can exercise the complete public workflow.
+`test_e2e_demo_data.py` submits the three committed synthetic workbooks to a
+local API test client, validates the normalized request, runs the valuation
+and checks the response contract.
+
+The [browser comparison](../deploy/browser/README.md) runs the exported
+Pyodide engine under Node and checks seven scenarios against FastAPI,
+including two Excel imports. The hosted demo uses the same bundle in a
+browser Web Worker. Test the file picker separately in a browser.
 
 ## 3. Regression cases
 
