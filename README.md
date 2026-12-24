@@ -42,10 +42,11 @@ Open the **[hosted public demo](https://bondfx-demo.trail-seahorse.workers.dev/)
 and select **Run the example**. The app starts with a complete synthetic
 scenario, so no files or configuration are required.
 
-The first calculation loads Python in your browser. The demo runs on your
-device, including Excel processing. It keeps no run history. The separate
-[FastAPI service](https://bondfx-api-laimon99.onrender.com/docs) remains
-available for HTTP clients and may need time to wake after inactivity.
+The first calculation loads Python in your browser. Valuations and Excel
+processing run on your device. The demo keeps no run history.
+
+To send HTTP requests or explore the interactive API docs,
+[run FastAPI locally](apps/api/README.md#run-locally).
 
 ### Try the Excel flow
 
@@ -88,9 +89,9 @@ The same example is asserted independently in the Python test suite. See
 ## Architecture
 
 ~~~text
-Cloudflare static assets → Next.js UI → Pyodide in a Web Worker ─┐
-                                                              ├→ Python services → Quant engine
-HTTP clients → FastAPI on Render ──────────────────────────────┘
+Cloudflare → Next.js UI → Pyodide in a Web Worker ─┐
+                                                   ├→ Python services → Quant engine
+HTTP clients → Local FastAPI service ──────────────┘
 ~~~
 
 The same request contract is used by manual input and Excel import. See

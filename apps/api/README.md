@@ -5,7 +5,11 @@ BondFX educational PoC.
 
 ## Run locally
 
+From the repository root, run these commands in PowerShell with Python 3.12
+and port 8000 available.
+
 ~~~powershell
+cd apps/api
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -35,9 +39,8 @@ $env:PERSISTENCE_BACKEND="memory"
 
 The suite uses only synthetic fixtures from ../../examples/demo-data.
 
-## Public deployment
+## Deployment
 
-The repository-root `render.yaml` deploys this service as
-`bondfx-api-laimon99` on Render's Free plan. The public profile uses in-memory
-storage, disables run persistence and allows browser requests only from the
-BondFX Cloudflare frontend.
+The public demo runs the Python engine in the browser. The separate Render
+service is suspended. The [Render configuration](../../render.yaml) is
+retained for reference. It uses in-memory storage and disables run persistence.

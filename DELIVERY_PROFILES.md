@@ -8,10 +8,9 @@ Cloudflare serves the Next.js export and versioned Pyodide assets. A Web
 Worker runs the Python engine in the visitor's browser. Guided inputs and
 Excel files stay on the device, and the demo saves no run history.
 
-The separate FastAPI service on Render remains available to API clients.
-See the [Cloudflare build guide](deploy/cloudflare/README.md) for the
-browser build and optional HTTP-backed profile. The API configuration
-is in [render.yaml](render.yaml).
+The public demo runs without a hosted API. See the
+[Cloudflare build guide](deploy/cloudflare/README.md) for the browser build.
+HTTP clients can use the [local FastAPI service](apps/api/README.md#run-locally).
 
 ## Local web profile (recommended for development)
 

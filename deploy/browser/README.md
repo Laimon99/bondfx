@@ -2,7 +2,8 @@
 
 The local preview runs the guided form and Excel workflow on the visitor's device.
 It reuses the repository's Python valuation engine, schema validation and Excel parser.
-The default web build still targets FastAPI. No changes to Render or Cloudflare are needed to review this version.
+The preview runs without an API server. The default development build uses
+[FastAPI locally](../../apps/api/README.md#run-locally).
 
 ## Try it locally
 

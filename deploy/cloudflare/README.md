@@ -2,8 +2,8 @@
 
 The [BondFX demo](https://bondfx-demo.trail-seahorse.workers.dev/) serves static
 assets on Cloudflare. A browser Web Worker loads Pyodide and performs valuation
-and Excel normalization on the user's device. Render hosts the independent
-FastAPI service and remains available for rollback.
+and Excel normalization on the user's device. The demo runs independently
+of FastAPI and has no remote API fallback.
 
 ## Build and verify without publishing
 

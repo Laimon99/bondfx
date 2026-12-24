@@ -21,7 +21,8 @@ Use these values when the local baseline has been committed and pushed.
    account plan supports them.
 4. Protect `main`: require the CI workflow and block force pushes.
 5. Keep GitHub Pages disabled. Cloudflare hosts the static demo, which runs
-   Python in the browser. Render hosts the independent FastAPI service.
+   Python in the browser. Direct API users to the
+   [local FastAPI setup](../apps/api/README.md#run-locally).
 
 ## First public release
 
