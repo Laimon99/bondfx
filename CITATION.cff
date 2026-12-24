@@ -4,7 +4,7 @@ title: "BondFX: Bond and FX Forward Valuation PoC"
 type: software
 authors:
   - family-names: "Laimon99"
-repository-code: "https://github.com/Laimon99/tool-bond"
+repository-code: "https://github.com/Laimon99/bondfx"
 license: MIT
 version: 0.2.0
 date-released: 2026-08-28

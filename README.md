@@ -1,6 +1,6 @@
 # BondFX
 
-[![CI](https://github.com/Laimon99/tool-bond/actions/workflows/ci.yml/badge.svg)](https://github.com/Laimon99/tool-bond/actions/workflows/ci.yml)
+[![CI](https://github.com/Laimon99/bondfx/actions/workflows/ci.yml/badge.svg)](https://github.com/Laimon99/bondfx/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-167D78.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-17233C.svg)](https://www.python.org/)
 
@@ -125,8 +125,8 @@ before interpreting results.
 For an immediate local start, use Docker:
 
 ~~~powershell
-git clone https://github.com/Laimon99/tool-bond.git
-cd tool-bond
+git clone https://github.com/Laimon99/bondfx.git
+cd bondfx
 docker compose up --build
 ~~~
 

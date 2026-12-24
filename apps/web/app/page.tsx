@@ -457,7 +457,7 @@ export default function HomePage() {
         <nav aria-label="Project links">
           <a href="#workspace">Demo</a>
           <a href="#method">Method</a>
-          <a href="https://github.com/Laimon99/tool-bond" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a href="https://github.com/Laimon99/bondfx" target="_blank" rel="noreferrer">GitHub ↗</a>
         </nav>
       </header>
 
@@ -593,7 +593,7 @@ export default function HomePage() {
         </details>
       </section>
 
-      <footer><div><img src="/images/bondfx-logo.png" alt="" /><strong>BondFX</strong></div><p>Transparent finance engineering, built as a public educational proof of concept.</p><a href="https://github.com/Laimon99/tool-bond" target="_blank" rel="noreferrer">View source on GitHub ↗</a></footer>
+      <footer><div><img src="/images/bondfx-logo.png" alt="" /><strong>BondFX</strong></div><p>Transparent finance engineering, built as a public educational proof of concept.</p><a href="https://github.com/Laimon99/bondfx" target="_blank" rel="noreferrer">View source on GitHub ↗</a></footer>
     </main>
   );
 }
