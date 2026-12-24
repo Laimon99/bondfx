@@ -1,24 +1,40 @@
 # Cloudflare deployment
 
-This package deploys the statically exported Next.js interface as an assets-only
-Cloudflare Worker. The public FastAPI service runs on Render Free, where run
-persistence is disabled and uploaded workbooks are processed in memory.
+The [BondFX demo](https://bondfx-demo.trail-seahorse.workers.dev/) serves static
+assets on Cloudflare. A browser Web Worker loads Pyodide and performs valuation
+and Excel normalization on the user's device. Render hosts the independent
+FastAPI service and remains available for rollback.
 
-Use Node.js 22.19.0 or newer for Wrangler. From the repository root, build
-the frontend and check the deployment without publishing it.
+## Build and verify without publishing
+
+Use Python 3.12 with the API requirements, Node 22.19+ and npm. From the repository root:
 
 ~~~powershell
 npm ci --prefix apps/web
+npm ci --prefix deploy/browser --ignore-scripts
+npm ci --prefix deploy/cloudflare
 python scripts/prepare_cloudflare.py
+python deploy/browser/check.py
 cd deploy/cloudflare
-npm ci
-npm audit --audit-level=high
 npm exec wrangler -- deploy --dry-run
+npm exec wrangler -- dev --local
 ~~~
 
-To publish the prepared assets, run `npm exec wrangler -- deploy` in
-`deploy/cloudflare`.
+Unset `BONDFX_PUBLIC_API_URL` for the standalone browser build. The generated
+directory `.cloudflare-build/public` includes the Next.js export, versioned
+runtime, license notices and `_headers`. The latter restricts connections
+to the same origin and caches fingerprinted engine assets for a year.
+See [browser checks](../browser/README.md) for the numerical test matrix.
 
-Override the API endpoint with `--api-base-url` or `BONDFX_PUBLIC_API_URL` when
-needed. The default is the public Render service declared in `render.yaml`.
-The generated frontend is staged under `.cloudflare-build/`.
+## Release and recovery
+
+Record the current **version ID** with `npm exec wrangler -- deployments status`
+in this directory. For an approved release run `npm exec wrangler -- deploy`.
+Verify the active version, a fresh example run, workbook selection and the
+Excel shortcut on the live URL. Check the three cash flows and technical JSON.
+If needed, run `npm exec wrangler -- rollback <previous-version-id>`
+and verify the restored version and its dependencies.
+
+The optional `--api-base-url` argument to `scripts/prepare_cloudflare.py`
+builds a separate HTTP-backed frontend. Never apply the standalone browser
+headers to that build. The two profiles share the Python financial logic.
