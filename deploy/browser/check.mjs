@@ -1,0 +1,32 @@
+// Run the exact exported Python code and Wasm runtime with Node as a test host.
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import assert from "node:assert/strict";
+
+const root = process.argv[2];
+const { loadPyodide } = await import(pathToFileURL(join(root, "pyodide.mjs")));
+const py = await loadPyodide({ indexURL: root });
+py.unpackArchive(new Uint8Array(readFileSync(join(root, "engine.zip"))), "zip");
+const call = py.runPython("from browser_engine import execute\nexecute");
+const run = (kind, body) => JSON.parse(call(kind, JSON.stringify(body)));
+const requests = JSON.parse(readFileSync(0, "utf8"));
+const names = ["Curve_swap.xlsx", "bond_storico.xlsx", "Bond_tURCO.xlsx"];
+const normalize = (budget, rate, files = names) => run("excel", { budget, rate, names: files });
+const write = (index, data) => py.FS.writeFile("/tmp/book-" + index, new Uint8Array(data));
+assert.equal(run("value", {}).status, 400);
+assert.equal(normalize(1, 0, []).status, 400);
+assert.equal(normalize(1, 0, [...names, "extra.xlsx"]).status, 400);
+assert.equal(normalize(0, 0).status, 400);
+assert.equal(normalize(1, -1).status, 400);
+assert.equal(normalize(1, 0, ["bad.xls"]).status, 400);
+write(0, new Uint8Array(5_000_001));
+assert.match(normalize(1, 0).json.errors[0].message, /5 MB/);
+write(0, readFileSync(resolve(root, "../../../expanded.xlsx")));
+assert.match(normalize(1, 0).json.errors[0].message, /48 MB/);
+write(0, new Uint8Array(10));
+assert.match(normalize(1, 0).json.errors[0].message, /valid Excel workbook/);
+names.forEach((name, i) => write(i, readFileSync(resolve(root, "../../demo-data", name))));
+const imports = [normalize(100000, 0.05), normalize(40000, 0.03)];
+const values = requests.map(body => run("value", body));
+process.stdout.write(JSON.stringify({ values, imports }));

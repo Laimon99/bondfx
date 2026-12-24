@@ -4,14 +4,14 @@ BondFX keeps the valuation core independent from its delivery channel.
 
 ## Hosted web profile
 
-The public demo separates static and compute workloads:
+Cloudflare serves the Next.js export and versioned Pyodide assets. A Web
+Worker runs the Python engine in the visitor's browser. Guided inputs and
+Excel files stay on the device, and the demo saves no run history.
 
-- Next.js static export: Cloudflare Workers Static Assets;
-- FastAPI, Excel normalization and quantitative engine: Render Free;
-- persistence: disabled for the public deployment.
-
-Deployment settings are versioned in `deploy/cloudflare/wrangler.jsonc` and
-`render.yaml`.
+The separate FastAPI service on Render remains available to API clients.
+See the [Cloudflare build guide](deploy/cloudflare/README.md) for the
+browser build and optional HTTP-backed profile. The API configuration
+is in [render.yaml](render.yaml).
 
 ## Local web profile (recommended for development)
 
