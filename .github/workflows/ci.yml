@@ -54,6 +54,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
+      - name: Check desktop lockfile
+        working-directory: apps/desktop
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm ls --all
       - name: Audit optional desktop dependencies
         working-directory: apps/desktop
         run: npm audit --package-lock-only --audit-level=high
@@ -82,11 +87,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            deploy/cloudflare/package-lock.json
       - working-directory: apps/web
         run: npm ci
       - run: python scripts/prepare_cloudflare.py
       - working-directory: deploy/cloudflare
         run: npm ci
+      - name: Audit Cloudflare dependencies
+        working-directory: deploy/cloudflare
+        run: npm audit --audit-level=high
       - working-directory: deploy/cloudflare
         run: npm exec wrangler -- deploy --dry-run

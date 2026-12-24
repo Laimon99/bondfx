@@ -4,15 +4,46 @@ updates:
     directory: /apps/web
     schedule:
       interval: monthly
+    groups:
+      web-updates:
+        update-types: [minor, patch]
+      web-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /apps/desktop
     schedule:
       interval: monthly
+    groups:
+      desktop-updates:
+        update-types: [minor, patch]
+      desktop-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /deploy/cloudflare
+    schedule:
+      interval: monthly
+    groups:
+      cloudflare-updates:
+        update-types: [minor, patch]
+      cloudflare-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
   - package-ecosystem: pip
     directory: /apps/api
     schedule:
       interval: monthly
+    groups:
+      api-updates:
+        update-types: [minor, patch]
+      api-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions-updates:
+        update-types: [minor, patch]
