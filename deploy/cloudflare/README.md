@@ -1,6 +1,6 @@
 # Cloudflare deployment
 
-The [BondFX demo](https://bondfx-demo.trail-seahorse.workers.dev/) serves static
+The [BondFX demo](https://simone-ragusini.trail-seahorse.workers.dev/en/projects/bondfx) serves static
 assets on Cloudflare. A browser Web Worker loads Pyodide and performs valuation
 and Excel normalization on the user's device. The demo runs independently
 of FastAPI and has no remote API fallback.
@@ -27,6 +27,11 @@ to the same origin and caches fingerprinted engine assets for a year.
 See [browser checks](../browser/README.md) for the numerical test matrix.
 
 ## Release and recovery
+
+The public portfolio serves a copy of the static build. Its project page opens
+the simulator on demand. The original Cloudflare endpoint redirects visitors
+to that page. Keep the redirect when updating the standalone deployment
+and refresh the portfolio assets separately.
 
 Record the current **version ID** with `npm exec wrangler -- deployments status`
 in this directory. For an approved release run `npm exec wrangler -- deploy`.

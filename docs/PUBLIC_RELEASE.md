@@ -6,7 +6,7 @@ Use these values when the local baseline has been committed and pushed.
 
 - **Description:** Educational Bond + FX valuation demo with guided/Excel
   inputs, USDTRY forwards and an auditable USD NPV.
-- **Website:** https://bondfx-demo.trail-seahorse.workers.dev
+- **Website:** https://simone-ragusini.trail-seahorse.workers.dev/en/projects/bondfx
 - **Topics:** `fixed-income`, `bonds`, `foreign-exchange`,
   `quantitative-finance`, `financial-modeling`, `fastapi`, `nextjs`, `python`,
   `typescript`, `educational`.
