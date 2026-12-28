@@ -7,7 +7,7 @@
 BondFX turns a Turkish-lira bond into an auditable USD valuation, showing each
 cash flow, currency conversion and discounting step.
 
-**[Try the live demo](https://bondfx-demo.trail-seahorse.workers.dev/)** ·
+**[Try the live demo](https://simone-ragusini.trail-seahorse.workers.dev/en/projects/bondfx)** ·
 [See how the result is verified](#verification)
 
 ![BondFX demo](docs/images/demo.png)
@@ -38,7 +38,7 @@ cash flow, currency conversion and discounting step.
 
 ## Try it
 
-Open the **[hosted public demo](https://bondfx-demo.trail-seahorse.workers.dev/)**
+Open the **[hosted public demo](https://simone-ragusini.trail-seahorse.workers.dev/en/projects/bondfx)**
 and select **Run the example**. The app starts with a complete synthetic
 scenario, so no files or configuration are required.
 
